@@ -1,0 +1,440 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create project files
+        run: |
+          mkdir -p app/src/main/java/com/example/schoolwidget
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/xml
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "SchoolWidget"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.example.schoolwidget"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.example.schoolwidget"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:label="Расписание Виджет"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <receiver
+                      android:name=".ScheduleWidgetProvider"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/schedule_widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/schedule_widget_info.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="250dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="900000"
+              android:initialLayout="@layout/widget_schedule"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/widget_schedule.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="horizontal"
+              android:background="#0B0C0E"
+              android:padding="14dp">
+
+              <LinearLayout
+                  android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:layout_weight="1.15"
+                  android:orientation="vertical"
+                  android:gravity="center_vertical"
+                  android:paddingEnd="10dp">
+
+                  <TextView
+                      android:id="@+id/tv_status"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="До звонка 12 мин"
+                      android:textColor="#7DD3FC"
+                      android:textSize="12sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/tv_current_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Химия"
+                      android:textColor="#FFFFFF"
+                      android:textSize="20sp"
+                      android:textStyle="bold"
+                      android:maxLines="2" />
+
+                  <TextView
+                      android:id="@+id/tv_current_meta"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="09:30–10:15 • каб. 317"
+                      android:textColor="#9CA3AF"
+                      android:textSize="12sp" />
+              </LinearLayout>
+
+              <View
+                  android:layout_width="1dp"
+                  android:layout_height="match_parent"
+                  android:background="#1F242D" />
+
+              <LinearLayout
+                  android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:layout_weight="1"
+                  android:orientation="vertical"
+                  android:gravity="center_vertical"
+                  android:paddingStart="12dp">
+
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ДАЛЬШЕ"
+                      android:textColor="#6B7280"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/tv_next_1"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp"
+                      android:text="10:35 Литература • 208"
+                      android:textColor="#E5E7EB"
+                      android:textSize="12sp"
+                      android:maxLines="1" />
+
+                  <TextView
+                      android:id="@+id/tv_next_2"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="11:40 История • 210"
+                      android:textColor="#9CA3AF"
+                      android:textSize="12sp"
+                      android:maxLines="1" />
+
+                  <TextView
+                      android:id="@+id/tv_next_3"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="12:40 Литература • 208"
+                      android:textColor="#9CA3AF"
+                      android:textSize="12sp"
+                      android:maxLines="1" />
+              </LinearLayout>
+
+          </LinearLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/example/schoolwidget/ScheduleWidgetProvider.kt
+          package com.example.schoolwidget
+
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.Context
+          import android.content.Intent
+          import android.widget.RemoteViews
+          import java.time.DayOfWeek
+          import java.time.LocalDate
+          import java.time.LocalTime
+
+          data class LessonSlot(
+              val number: Int,
+              val start: LocalTime,
+              val end: LocalTime,
+              val subject: String,
+              val room: String?
+          )
+
+          class ScheduleWidgetProvider : AppWidgetProvider() {
+
+              override fun onUpdate(
+                  context: Context,
+                  appWidgetManager: AppWidgetManager,
+                  appWidgetIds: IntArray
+              ) {
+                  for (appWidgetId in appWidgetIds) {
+                      updateWidget(context, appWidgetManager, appWidgetId)
+                  }
+              }
+
+              companion object {
+                  private val bells = listOf(
+                      1 to (LocalTime.of(8, 30) to LocalTime.of(9, 15)),
+                      2 to (LocalTime.of(9, 30) to LocalTime.of(10, 15)),
+                      3 to (LocalTime.of(10, 35) to LocalTime.of(11, 20)),
+                      4 to (LocalTime.of(11, 40) to LocalTime.of(12, 25)),
+                      5 to (LocalTime.of(12, 40) to LocalTime.of(13, 25)),
+                      6 to (LocalTime.of(13, 45) to LocalTime.of(14, 30)),
+                      7 to (LocalTime.of(14, 45) to LocalTime.of(15, 30)),
+                      8 to (LocalTime.of(16, 30) to LocalTime.of(17, 15))
+                  ).toMap()
+
+                  private fun daySchedule(day: DayOfWeek): List<LessonSlot> {
+                      val raw: List<Triple<Int, String, String?>> = when (day) {
+                          DayOfWeek.MONDAY -> listOf(
+                              Triple(1, "Разговоры о важном 8а", "109"),
+                              Triple(2, "Химия", "317"),
+                              Triple(3, "Литература", "208"),
+                              Triple(4, "История", "210"),
+                              Triple(5, "Литература", "208"),
+                              Triple(6, "Биология", "104"),
+                              Triple(7, "Физика", "111")
+                          )
+                          DayOfWeek.TUESDAY -> listOf(
+                              Triple(1, "Русский язык", "208"),
+                              Triple(2, "Английский язык", "303"),
+                              Triple(3, "Английский и культура", "109"),
+                              Triple(4, "Геометрия", "114"),
+                              Triple(5, "Алгебра", "114"),
+                              Triple(6, "География", "311"),
+                              Triple(7, "Проектная деятельность", "208")
+                          )
+                          DayOfWeek.WEDNESDAY -> listOf(
+                              Triple(1, "Биология", "104"),
+                              Triple(2, "История", "210"),
+                              Triple(3, "Информатика", "310"),
+                              Triple(4, "Английский язык", "303"),
+                              Triple(5, "Русский язык", "208"),
+                              Triple(6, "Физкультура", null),
+                              Triple(7, "Алгебра", "114")
+                          )
+                          DayOfWeek.THURSDAY -> listOf(
+                              Triple(1, "Геометрия", "114"),
+                              Triple(2, "География", "311"),
+                              Triple(3, "Труд (технология)", "313"),
+                              Triple(4, "Алгебра", "114"),
+                              Triple(5, "Информатика", "310"),
+                              Triple(6, "Русский язык", "208"),
+                              Triple(7, "Химия", "317"),
+                              Triple(8, "Россия — мои горизонты 8а", "109")
+                          )
+                          DayOfWeek.FRIDAY -> listOf(
+                              Triple(1, "Вероятность и статистика", "114"),
+                              Triple(2, "История", "210"),
+                              Triple(3, "ОБЗР", null),
+                              Triple(4, "Английский язык", "303"),
+                              Triple(5, "Физкультура", null),
+                              Triple(6, "Физика", "111")
+                          )
+                          else -> emptyList()
+                      }
+
+                      return raw.mapNotNull { (num, subj, room) ->
+                          bells[num]?.let { (start, end) ->
+                              LessonSlot(num, start, end, subj, room)
+                          }
+                      }
+                  }
+
+                  fun updateWidget(
+                      context: Context,
+                      appWidgetManager: AppWidgetManager,
+                      appWidgetId: Int
+                  ) {
+                      val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+
+                      val intent = Intent(context, ScheduleWidgetProvider::class.java).apply {
+                          action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                          putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(appWidgetId))
+                      }
+                      val pendingIntent = PendingIntent.getBroadcast(
+                          context,
+                          appWidgetId,
+                          intent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+                      val now = LocalTime.now()
+                      val today = LocalDate.now().dayOfWeek
+                      val slots = daySchedule(today)
+
+                      if (slots.isEmpty()) {
+                          views.setTextViewText(R.id.tv_status, "Выходной")
+                          views.setTextViewText(R.id.tv_current_title, "Уроков нет")
+                          views.setTextViewText(R.id.tv_current_meta, "Нажми для обновления")
+                          views.setTextViewText(R.id.tv_next_1, "—")
+                          views.setTextViewText(R.id.tv_next_2, "—")
+                          views.setTextViewText(R.id.tv_next_3, "—")
+                          appWidgetManager.updateAppWidget(appWidgetId, views)
+                          return
+                      }
+
+                      val currentLesson = slots.firstOrNull { !now.isBefore(it.start) && now.isBefore(it.end) }
+                      val upcomingLessons = slots.filter { it.start.isAfter(now) }
+
+                      if (currentLesson != null) {
+                          val minsLeft = java.time.Duration.between(now, currentLesson.end).toMinutes().coerceAtLeast(0)
+                          views.setTextViewText(R.id.tv_status, "До звонка $minsLeft мин")
+                          views.setTextViewText(R.id.tv_current_title, currentLesson.subject)
+                          val roomPart = currentLesson.room?.let { " • каб. $it" } ?: ""
+                          views.setTextViewText(
+                              R.id.tv_current_meta,
+                              "${formatTime(currentLesson.start)}–${formatTime(currentLesson.end)}$roomPart"
+                          )
+                      } else if (upcomingLessons.isNotEmpty()) {
+                          val next = upcomingLessons.first()
+                          val minsToStart = java.time.Duration.between(now, next.start).toMinutes().coerceAtLeast(0)
+                          views.setTextViewText(R.id.tv_status, "До урока $minsToStart мин")
+                          views.setTextViewText(R.id.tv_current_title, next.subject)
+                          val roomPart = next.room?.let { " • каб. $it" } ?: ""
+                          views.setTextViewText(
+                              R.id.tv_current_meta,
+                              "Начало в ${formatTime(next.start)}$roomPart"
+                          )
+                      } else {
+                          views.setTextViewText(R.id.tv_status, "На сегодня всё")
+                          views.setTextViewText(R.id.tv_current_title, "Уроки закончились")
+                          views.setTextViewText(R.id.tv_current_meta, "Нажми, чтобы обновить")
+                      }
+
+                      val nextList = if (currentLesson != null) upcomingLessons else upcomingLessons.drop(1)
+                      val nextIds = listOf(R.id.tv_next_1, R.id.tv_next_2, R.id.tv_next_3)
+                      for (i in nextIds.indices) {
+                          val item = nextList.getOrNull(i)
+                          if (item != null) {
+                              val r = item.room?.let { " • $it" } ?: ""
+                              views.setTextViewText(nextIds[i], "${formatTime(item.start)} ${item.subject}$r")
+                          } else {
+                              views.setTextViewText(nextIds[i], "—")
+                          }
+                      }
+
+                      appWidgetManager.updateAppWidget(appWidgetId, views)
+                  }
+
+                  private fun formatTime(t: LocalTime): String =
+                      "%02d:%02d".format(t.hour, t.minute)
+              }
+          }
+          EOF
+
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat << 'EOF' > gradlew
+          #!/usr/bin/env sh
+          GRADLE_VERSION="8.7"
+          mkdir -p "$HOME/.gradle/wrapper/dists"
+          echo "Using Gradle $GRADLE_VERSION"
+          EOF
+          chmod +x gradlew
+
+      - name: Generate Gradle Wrapper & Build Debug APK
+        run: |
+          gradle wrapper --gradle-version 8.7
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-widget-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
